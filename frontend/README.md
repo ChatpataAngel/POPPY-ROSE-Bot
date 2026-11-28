@@ -1,50 +1,76 @@
-# 🌹 Frontend of PoppyRoseBot — Cluster Dashboard
+<div align="center">
+  <h1>🌹 POPPY ROSE · Cluster Dashboard</h1>
+  <p><strong>One browser dashboard for your configured bot instances.</strong></p>
+</div>
 
-A dependency-free static dashboard that manages **all 4 parallel POPPY ROSE
-bot instances from one page**. Deploy it on **Vercel** (no build step).
+---
 
-## What it shows
+## ✨ Overview
 
-- One card per Render service: role badge (**leader** / **follower** /
-  **offline**), `@botusername`, instance id, uptime, API latency, leader
-  since, lease countdown, error count + last error.
-- Cluster summary: current leader, online count, total errors, shared
-  user/group stats (via the API key).
-- **Force re-sync** button on the leader: `POST /api/leadership/release`
-  drops the lease so a standby instance takes over Telegram polling (~50 s).
-- Auto-refresh (5 s / 10 s / 30 s / 1 m / off). Open tabs also act as a
-  keep-awake pinger for your Render free instances (Render spins down idle
-  services after ~15 min; each refresh wakes a sleeping instance).
+The `frontend/` directory contains a dependency-free static dashboard for POPPY ROSE. It monitors and controls up to four configured Render services from one page and can be deployed to **Vercel without a build step**.
 
-## Connect it to your 4 services
+## 📊 What the dashboard shows
 
-1. Press **⚙ Manage**.
-2. Add up to 4 rows: a label + the service URL
-   (`https://poppy-1.onrender.com`, ...).
-3. Paste your shared **API key** (the `DASHBOARD_API_KEY` value you set on
-   the Render services). Without it the dashboard still monitors status;
-   stats and re-sync stay disabled (server returns 401).
-4. **Save** — settings are stored only in your browser (`localStorage`).
+- One card per configured Render service, with leader / follower / offline status, bot username, instance ID, uptime, API latency, leader-since time, lease countdown, error count and last error.
+- A cluster summary showing the current leader, online count, total errors and shared user / group statistics (when API authentication is configured).
+- A **Force re-sync** action on the leader. It calls `POST /api/leadership/release` so a standby instance can take over Telegram polling after the lease is released.
+- Automatic refresh choices: **5 seconds**, **10 seconds**, **30 seconds**, **1 minute** or **off**.
 
-## Deploy on Vercel
+When a refresh runs, the dashboard also contacts the configured services. Keeping it open can help wake sleeping Render free services, but it does not guarantee that a hosting provider will keep a service continuously awake.
+
+## 🔌 Connect your Render services
+
+1. Open the dashboard and select **⚙ Manage**.
+2. Add a row for each service: enter a label and its public service URL (for example, `https://poppy-1.onrender.com`).
+3. Add the shared `DASHBOARD_API_KEY` configured in the Render services.
+4. Select **Save**.
+
+Without the API key, the dashboard can still monitor public status information, but statistics and the planned re-sync control remain unavailable because the protected API endpoints return an authorization error.
+
+### 🔐 Browser storage and API key safety
+
+Dashboard settings, including the API key, are stored in the browser's `localStorage`. Use the dashboard only in a trusted browser profile on a device you control. Do not save the key on a shared or public computer, and remove the saved dashboard configuration from the browser when you no longer trust that device.
+
+## 🚀 Deploy to Vercel
+
+### Option A — Vercel CLI
+
+Run from the repository root:
 
 ```bash
-# from the repository root
-npx vercel        # then pick the `frontend` directory as the project root
-# or via dashboard: New Project → import repo → Root Directory = frontend
+npx vercel
 ```
 
-No framework preset needed ("Other"), no build command, no output dir —
-`index.html` is served as-is. The page only talks to your Render URLs, so no
-Vercel env vars are required.
+When prompted, select the `frontend` directory as the project root.
 
-## Files
+### Option B — Vercel dashboard
 
-| file | purpose |
-|------|---------|
-| `index.html` | page structure + card template |
-| `styles.css` | dark rose theme, responsive grid |
-| `app.js` | config storage, fan-out polling, cards, failover button |
+1. Create a new Vercel project and import the POPPY-ROSE-Bot repository.
+2. Set **Root Directory** to `frontend`.
+3. Select the **Other** framework preset if Vercel asks for one.
+4. Leave the build command and output directory empty; `index.html` is served directly.
+5. Deploy.
 
-> The dashboard talks to the bot's REST API (`/api/status`, `/api/stats`,
-> `/api/leadership/release`) — see `src/api.py` in the main project.
+No Vercel environment variables are required by the static frontend. It communicates with the Render service URLs entered in the dashboard.
+
+## 🔗 API routes used
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/status` | Read instance role, uptime, errors and lease information |
+| `GET /api/stats` | Read shared user and group counts; requires `X-API-Key` |
+| `POST /api/leadership/release` | Ask the current leader to release its lease; requires `X-API-Key` |
+
+The API is implemented in the main repository under `src/api.py`.
+
+## 📁 Frontend files
+
+| File | Responsibility |
+| --- | --- |
+| `index.html` | Page structure and dashboard card template |
+| `styles.css` | Responsive layout and dark rose theme |
+| `app.js` | Browser configuration, API polling, service cards and failover action |
+
+---
+
+<sub>POPPY ROSE · Frontend dashboard</sub>
