@@ -1,139 +1,216 @@
-# 🌹 POPPY ROSE
+<div align="center">
+  <img src="POPPY-ROSE_BANNER.png" alt="POPPY ROSE — Your Telegram Group Guardian" width="100%" />
+  <h1>🌹 POPPY ROSE</h1>
+  <p><strong>Your Telegram Group Guardian</strong></p>
+  <p>Smart moderation · Group protection · Owner control</p>
+  <p>
+    <a href="https://github.com/ChatpataAngel/POPPY-ROSE-Bot">Source repository</a>
+    · <a href="frontend/README.md">Dashboard guide</a>
+    · <a href="SECURE_LOGGING_GUIDE.md">Secure logging</a>
+    · <a href="WELCOME_GOODBYE_FIX_NOTES.md">Welcome / goodbye guide</a>
+  </p>
+</div>
 
-A Telegram group-management bot built with `python-telegram-bot` and MongoDB.
+---
 
-## Security model
+## ✨ What is POPPY ROSE?
 
-- `OWNER_ID` is mandatory and is the primary global owner.
-- Additional owners can only be added by an existing owner with `/addowner`.
+**POPPY ROSE** is a Telegram group-management bot built with `python-telegram-bot` and MongoDB. It brings everyday moderation, group protection, administration tools, welcome and goodbye messages, and owner-level controls into one bot.
+
+The project also includes an optional multi-instance deployment mode. Multiple service instances can share a MongoDB-backed leader lease so that only one instance polls Telegram at a time, while standby instances remain available for monitoring and planned failover.
+
+## 🌸 Feature overview
+
+| Area | What it provides |
+| --- | --- |
+| 🛡️ Moderation | Ban, unban, kick, mute, unmute, warnings and warning management |
+| 🔐 Group protection | Lock, unlock and purge tools |
+| 👋 Member experience | Configurable welcome and goodbye posts, plus welcome diagnostics |
+| 🧰 Admin tools | Promote, demote, pin, unpin, member information, rules and saved notes |
+| 👑 Owner controls | Owner help, stats, announcements, broadcasts and owner management |
+| 🌐 Cluster dashboard | A browser dashboard for monitoring and controlling up to four configured instances |
+| ♻️ High availability | MongoDB lease-based leader election and standby failover |
+| 🧾 Safer diagnostics | Redaction of common credentials and sensitive connection strings in console logs |
+
+## 🤖 Command groups
+
+| Category | Commands |
+| --- | --- |
+| **Moderation** | `/ban` · `/unban` · `/kick` · `/mute` · `/unmute` · `/warn` · `/warnings` · `/unwarn` |
+| **Protection** | `/lock` · `/unlock` · `/purge` |
+| **Group management** | `/promote` · `/demote` · `/pin` · `/unpin` · `/info` · `/setwelcome` · `/welcomecheck` · `/setrules` · `/save` · `/get` · `/delnote` |
+| **Global owner** | `/god` · `/ownerhelp` · `/stats` · `/broadcast` · `/announce` · `/addowner` · `/delowner` |
+
+Command availability depends on the caller's permissions and the command's scope. Group-administrator commands and global-owner commands are intentionally separate.
+
+## 🔒 Security and permissions
+
+`OWNER_ID` is mandatory and identifies the primary global owner. Additional global owners can be added only by an already-authorized owner with `/addowner`.
+
 - `/start` **never** grants ownership.
-- Legacy/non-explicit owner records are ignored.
-- Normal users, group administrators, and anonymous administrators cannot execute owner-only commands unless their personal Telegram ID is an explicitly recognized global owner.
-- **Anonymous group administrators are treated as normal group administrators for every `@admin_only` command.** Telegram hides their real account ID, so they cannot be treated as global owners.
+- Legacy or non-explicit owner records are ignored.
+- A normal user, group administrator, or group creator cannot run global-owner-only commands unless their personal Telegram ID is explicitly recognized as a global owner.
+- Anonymous group administrators can use ordinary group-administrator commands, but cannot be treated as global owners because Telegram does not expose their personal account ID in that message.
 
 ### Permission matrix
 
-| Sender | Group admin commands | Owner commands |
-|---|---:|---:|
-| Normal user | ❌ | ❌ |
+| Sender | Group-admin commands | Global-owner commands |
+| --- | :---: | :---: |
+| Normal member | ❌ | ❌ |
 | Group administrator | ✅ | ❌ |
 | Group creator | ✅ | ❌ |
 | Anonymous administrator | ✅ | ❌ |
-| Global owner | ✅ | ✅ |
+| Explicit global owner | ✅ | ✅ |
 
-## Main features
+Keep `BOT_TOKEN`, database connection strings and `DASHBOARD_API_KEY` private. Never commit real credentials or paste them into support chats.
 
-Moderation: `/ban`, `/unban`, `/kick`, `/mute`, `/unmute`, `/warn`, `/warnings`, `/unwarn`
+## 🚀 Quick start
 
-Protection: `/lock`, `/unlock`, `/purge`
+### 1. Get the project
 
-Management: `/promote`, `/demote`, `/pin`, `/unpin`, `/info`, `/setwelcome`, `/welcomecheck`, `/setrules`, `/save`, `/get`, `/delnote`
+```bash
+git clone https://github.com/ChatpataAngel/POPPY-ROSE-Bot.git
+cd POPPY-ROSE-Bot
+```
 
-Owner: `/god`, `/ownerhelp`, `/stats`, `/broadcast`, `/announce`, `/addowner`, `/delowner`
-
-## Setup
+### 2. Create and activate a virtual environment
 
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
+
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+
+# Linux / macOS
+source .venv/bin/activate
+```
+
+### 3. Install dependencies
+
+```bash
 pip install -r requirements.txt
+```
+
+### 4. Configure the environment
+
+Set these values in your deployment platform's environment settings (or in your private local shell environment):
+
+| Variable | Purpose |
+| --- | --- |
+| `BOT_TOKEN` | Telegram bot token from [@BotFather](https://t.me/BotFather) |
+| `MONGO_DB_URI` | MongoDB connection URI |
+| `OWNER_ID` | Numeric Telegram user ID of the primary global owner |
+
+For multi-instance deployments, also configure `DB_NAME`, `DASHBOARD_API_KEY`, `INSTANCE_ID` and `HA_ENABLED` as described below.
+
+### 5. Start the bot
+
+```bash
 python -m src
 ```
 
-Set `BOT_TOKEN`, `MONGO_DB_URI`, and your numeric `OWNER_ID` in the environment. Never commit real secrets.
+## 🧩 Telegram group setup
 
-## Telegram requirements
+1. Add the bot to the target group.
+2. Promote it to administrator.
+3. Grant the permissions required by the commands you plan to use, especially sending messages, deleting messages, restricting or banning members, pinning messages and managing group content.
+4. To receive the full `chat_member` updates used by welcome/goodbye handling, the bot must be an administrator.
+5. Configure welcome and goodbye posts from the group using `/setwelcome` and `/setgoodbye` as applicable; see the [welcome and goodbye guide](WELCOME_GOODBYE_FIX_NOTES.md).
 
-The bot must be a group administrator with the permissions required by the commands you intend to use, especially deleting messages, restricting/banning members, pinning messages, and managing chat content.
+Anonymous administrators are supported for normal group-admin actions. Authorization verifies Telegram's `GroupAnonymousBot` message identity and checks that the sender-chat is the current group; anonymous administrators are not global owners.
 
-Anonymous administrators are supported because authorization checks detect Telegram's `GroupAnonymousBot` message identity and verify that the sender-chat is the current group.
+## ♻️ Multi-instance deployment
 
-## Render
+POPPY ROSE can run across multiple Render services with one bot token when high-availability mode is enabled. Telegram must have only **one active `getUpdates()` poller per bot token**. The MongoDB lease elects one leader; the other instances stay in standby and can serve their health and dashboard endpoints.
 
-`render.yaml` is included. Configure the secret environment variables and deploy. The `/health` endpoint is served by Waitress.
+### Configure the instances
 
-## Important (polling safety)
+1. Create up to four Render services from this repository.
+2. Set the same `BOT_TOKEN`, `MONGO_DB_URI`, `DB_NAME`, `OWNER_ID` and `DASHBOARD_API_KEY` on every instance.
+3. Give each service a different `INSTANCE_ID` (for example, `poppy-1`, `poppy-2`, `poppy-3` and `poppy-4`).
+4. Keep `HA_ENABLED=true` on every instance.
+5. Deploy the same code to every service.
 
-Run only one *active* polling process per bot token. Two simultaneous polling
-processes conflict over Telegram updates (409 Conflict). This codebase now
-solves that for multi-instance deployments with a MongoDB **leader lease** —
-see "Multi-instance deployment" below. With `HA_ENABLED=0` the old rule
-applies literally: exactly one process per token.
+### How leader election works
 
-## Multi-instance deployment (4 Render projects, one bot token)
+| Setting / behavior | Default or result |
+| --- | --- |
+| `LEASE_POLL_SECONDS` | 5 seconds between lease checks |
+| `LEASE_TTL_SECONDS` | 45-second lease lifetime |
+| Leader failure | Another instance can take over after the lease expires; the documented recovery window is approximately 50 seconds |
+| Standby role | Does not poll Telegram, but continues to expose health and dashboard APIs while the service is running |
 
-Telegram allows only ONE concurrent `getUpdates()` consumer per token, but you
-can still spread the workload across **4 Render free projects** (so no single
-account's 750 h/month quota is exhausted) like this:
+The lease is stored in MongoDB and renewed atomically. If MongoDB becomes unavailable, leadership is treated as unknown; instances retain their current role until MongoDB responds again. This avoids deliberately creating two leaders during a database outage.
 
-1. Create **4 Render projects** from the same repository (e.g. `poppy-1` …
-   `poppy-4`).
-2. Set the **same** secrets on all four: `BOT_TOKEN`, `MONGO_DB_URI`,
-   `DB_NAME`, `OWNER_ID`, plus one shared `DASHBOARD_API_KEY`.
-3. Set a **different** `INSTANCE_ID` on each (`poppy-1` … `poppy-4`) and keep
-   `HA_ENABLED=true` (the default).
-4. Deploy. All four instances start, but only one wins the MongoDB lease and
-   polls Telegram; the other three are warm standbys that still serve
-   `/health` and the dashboard API.
+Set `HA_ENABLED=0` only for a single-instance deployment. In that mode, run exactly one active polling process for the token. Never start independent polling processes with the same token.
 
-How failover works (`src/utils/lease.py`):
+## 🖥️ Web dashboard
 
-- Every `LEASE_POLL_SECONDS` (default 5 s) each instance atomically renews a
-  lease document with `LEASE_TTL_SECONDS` (default 45 s) deadline.
-- If the leader crashes, deploys or is put to sleep by Render, the lease
-  expires and another instance takes over polling within **~50 seconds** —
-  no double polling, no 409 storms.
-- MongoDB outages never cause split-brain: leadership becomes "unknown" and
-  each instance keeps its current role until MongoDB answers again.
-- Standbys wake when hit (Render free sleeps idle services): the dashboard's
-  auto-refresh pings every instance, so keeping the dashboard open doubles as
-  a keep-awake pinger.
+The `frontend/` directory contains a dependency-free static dashboard for monitoring and controlling configured instances. It can be deployed to Vercel with **Root Directory = `frontend`** and no build step.
 
-Each instance exposes a REST API for the dashboard (see `src/api.py`):
+The dashboard provides:
 
-| endpoint | auth | purpose |
-|----------|------|---------|
-| `GET /api/status` | public | role, uptime, errors, lease info |
-| `GET /api/health` | public | 200/503 readiness |
-| `GET /api/stats` | `X-API-Key` | user/group counts |
-| `POST /api/leadership/release` | `X-API-Key` | planned failover (leader steps down) |
+- A status card for each configured service, including leader / follower / offline role, uptime, latency, lease details and recent errors.
+- A cluster summary and shared user/group statistics when the API key is configured.
+- A planned **Force re-sync** action that asks the current leader to release its lease so a standby can take over.
+- Configurable auto-refresh, which also pings configured services while the dashboard is open.
 
-## Frontend dashboard (Vercel)
+Start with the [frontend dashboard guide](frontend/README.md). Treat the dashboard API key as a secret: the frontend stores its configuration in the browser's `localStorage`, so use only a trusted browser profile and device.
 
-`frontend/` contains a static dashboard ("Frontend of PoppyRoseBot") that
-monitors and controls all four instances from one page: leader badge,
-uptime/errors/latency per instance, shared stats, and a **Force re-sync**
-button for planned failovers. Deploy it on Vercel with **Root Directory =
-`frontend`** (no build step). Configuration lives in the browser only —
-see `frontend/README.md`.
+## 🔌 REST endpoints
 
+Each running instance exposes the following dashboard API routes:
 
-## Keeping your token healthy (avoid Telegram freezes)
+| Endpoint | Authentication | Purpose |
+| --- | --- | --- |
+| `GET /api/status` | Public | Role, uptime, errors and lease information |
+| `GET /api/health` | Public | Readiness response (`200` / `503`) |
+| `GET /api/stats` | `X-API-Key` | Shared user and group counts |
+| `POST /api/leadership/release` | `X-API-Key` | Planned leader release / failover |
 
-Telegram restricts/freezes bot tokens that behave like spam. This codebase now
-enforces the rules that keep tokens alive:
+The Render health endpoint `/health` is served by Waitress.
 
-- `/broadcast` and `/announce` are **paced** by `BROADCAST_DELAY` (default: 1
-  send/second, configurable, clamped to `0.2–30`s) and automatically sleep when
-  Telegram answers with flood control (`RetryAfter`).
-- Broadcasts **abort after 8 consecutive failures** instead of hammering
-  Telegram, and dead groups are deactivated automatically.
-- `/purge` deletes are throttled (~20/second) with flood-control retries.
-- Polling uses `drop_pending_updates=False` so updates queued during a brief
-  restart/failover are not deliberately discarded.
-- Run **exactly one** polling process per token (see `render.yaml`).
-- Never commit or publicly share `BOT_TOKEN`. Anyone holding a leaked token can
-  get it frozen; if a token ever leaks, revoke it immediately with
-  [@BotFather](https://t.me/BotFather) → `/revoke` and set the new value in
-  your environment.
+## 🧯 Telegram rate-limit safety
 
-## Tests
+The bot includes pacing and failure controls for high-volume actions:
+
+- `/broadcast` and `/announce` are paced by `BROADCAST_DELAY` (default: one send per second; configured values are clamped to the supported range of 0.2–30 seconds).
+- Telegram flood-control responses (`RetryAfter`) cause the sender to pause before retrying.
+- Broadcasts stop after eight consecutive failures, and unavailable groups are deactivated automatically.
+- `/purge` deletion work is throttled and also respects Telegram flood control.
+- Polling uses `drop_pending_updates=False`, so queued updates are not deliberately discarded during a restart or failover.
+
+Do not use the bot for unsolicited or abusive bulk messaging. Keep the bot token private; revoke and replace it through [@BotFather](https://t.me/BotFather) if it is exposed.
+
+## 🩺 Troubleshooting and diagnostics
+
+- **Welcome message not sent:** run `/welcomecheck` in the affected group and follow the event sequence in [Secure Logging and Welcome Diagnostics](SECURE_LOGGING_GUIDE.md).
+- **Bot cannot moderate:** confirm that it is an administrator with the specific permission required by the command.
+- **Repeated `409 Conflict` errors:** make sure there is only one active poller, or confirm that every service shares the same MongoDB lease configuration and unique `INSTANCE_ID`.
+- **Dashboard statistics or failover controls are unavailable:** check the shared `DASHBOARD_API_KEY` and the `X-API-Key` configuration.
+- **MongoDB connection errors:** verify `MONGO_DB_URI`, network access and database permissions in the deployment environment.
+
+## 🧪 Tests
 
 ```bash
 pip install pytest
 pytest tests -v
 ```
 
-The suite is static (AST-based) plus a local handler-registration check and
-in-process HTTP/HA smoke tests; it never contacts Telegram or MongoDB.
+The repository's test suite includes static AST checks, handler-registration checks and in-process HTTP / high-availability smoke tests. It does not contact Telegram or MongoDB.
+
+## 📚 Project guides
+
+| Guide | Contents |
+| --- | --- |
+| [Secure logging and welcome diagnostics](SECURE_LOGGING_GUIDE.md) | Redaction behavior, Render logging and welcome-event troubleshooting |
+| [Welcome / goodbye fix notes](WELCOME_GOODBYE_FIX_NOTES.md) | Join/leave update handling, deployment checklist and verification limits |
+| [Frontend dashboard guide](frontend/README.md) | Dashboard configuration and Vercel deployment |
+
+---
+
+<div align="center">
+  <strong>Created &amp; developed by <a href="https://github.com/ChatpataAngel">Chatpata Angel</a> 🌹</strong>
+  <br />
+  <sub>POPPY ROSE · Telegram Group Management</sub>
+</div>
