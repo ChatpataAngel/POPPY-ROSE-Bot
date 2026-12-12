@@ -32,3 +32,12 @@
 - Python compilation: passed.
 - Static/security test subset: 26 passed, 1 skipped (when all selected static suites are included).
 - Full runtime/integration tests could not be completed in the build environment because optional runtime dependencies were unavailable and package installation had no network access.
+
+## V2.0.2 — Rose-style anonymous administrator verification
+
+- Anonymous-admin commands that require a specific Telegram right now show a one-time **Verify admin & run** button.
+- The person who presses the button is looked up live with Telegram `getChatMember`; the required right is checked on that real account.
+- If the person is not an administrator or lacks the required right, the command is not run.
+- If verification succeeds, the original command is executed once using the verified clicker's identity and the original command arguments/reply target.
+- Verification requests expire after three minutes, are single-use, and are not treated as permanent permission grants or cached admin status.
+- Named administrators receive a clear permission-specific message when a required Telegram right is missing.

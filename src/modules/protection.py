@@ -23,7 +23,7 @@ from telegram.ext import (
 )
 
 from src.database.db_core import db, get_group_setting, save_group_setting, add_warning
-from src.utils.decorators import admin_only, admin_right_only
+from src.utils.decorators import admin_only, admin_right_only, admin_verify_callback
 
 log = logging.getLogger("poppy_rose.protection")
 
@@ -919,4 +919,5 @@ protection_member_handlers = [
 ]
 protection_callback_handlers = [
     CallbackQueryHandler(captcha_callback, pattern=r"^poppycap:"),
+    CallbackQueryHandler(admin_verify_callback, pattern=r"^poppyadmin:"),
 ]

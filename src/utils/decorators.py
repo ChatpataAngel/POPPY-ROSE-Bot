@@ -6,6 +6,12 @@ and multiple global bot owners.
 
 from functools import wraps
 import logging
+import html
+import secrets
+import time
+from types import SimpleNamespace
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from telegram import Update
 from telegram.error import TelegramError
@@ -200,18 +206,115 @@ def admin_only(func):
     return wrapper
 
 
-def admin_right_only(required_right: str):
-    """Require a real Telegram admin with one specific permission bit.
+_ADMIN_VERIFY_TTL = 180
+_ADMIN_RIGHT_LABELS = {
+    "can_promote_members": "Add New Admins",
+    "can_restrict_members": "Ban / Restrict Members",
+    "can_delete_messages": "Delete Messages",
+    "can_pin_messages": "Pin Messages",
+    "can_invite_users": "Invite Users",
+    "can_change_info": "Change Group Info",
+    "can_manage_chat": "Manage Group",
+    "can_manage_video_chats": "Manage Video Chats",
+}
 
-    Unlike admin_only, this checks the permission needed by the Telegram API
-    operation. Anonymous admin messages cannot prove a particular right and
-    are therefore denied for sensitive operations.
+
+def _pending_admin_checks(context):
+    return context.bot_data.setdefault("poppy_pending_admin_checks", {})
+
+
+async def admin_verify_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Verify the real person who pressed the button for an anonymous-admin command.
+
+    Telegram hides the identity of anonymous administrators in their command
+    message. The callback click supplies a real user ID; we re-fetch that
+    user's current Telegram membership and required right before running the
+    original command as that verified user.
     """
-    allowed = {
-        "can_promote_members", "can_restrict_members", "can_delete_messages",
-        "can_pin_messages", "can_invite_users", "can_change_info",
-        "can_manage_chat", "can_manage_video_chats",
-    }
+    query = update.callback_query
+    if not query or not query.data or not query.data.startswith("poppyadmin:"):
+        return
+    token = query.data.split(":", 1)[1]
+    pending = _pending_admin_checks(context).get(token)
+    if not pending:
+        await query.answer("This verification has expired. Send the command again.", show_alert=True)
+        return
+    clicked_message = query.message
+    if (
+        not clicked_message
+        or clicked_message.chat_id != pending.get("prompt_chat_id")
+        or clicked_message.message_id != pending.get("prompt_message_id")
+    ):
+        await query.answer("This button is not attached to the active verification request.", show_alert=True)
+        return
+    if time.monotonic() - pending["created_at"] > _ADMIN_VERIFY_TTL:
+        _pending_admin_checks(context).pop(token, None)
+        await query.answer("This verification has expired. Send the command again.", show_alert=True)
+        return
+
+    chat_id = int(pending["chat_id"])
+    clicker = query.from_user
+    try:
+        member = await context.bot.get_chat_member(chat_id, clicker.id)
+    except TelegramError as exc:
+        log.warning("Anonymous admin verification lookup failed | chat=%s | user=%s | error=%s", chat_id, clicker.id, type(exc).__name__)
+        return await query.answer("Could not verify you. Ensure POPPY is an administrator in this group.", show_alert=True)
+
+    required_right = pending["required_right"]
+    is_creator = member.status == "creator"
+    is_admin = member.status == "administrator"
+    permitted = is_creator or (is_admin and bool(getattr(member, required_right, False)))
+    if not (is_creator or is_admin):
+        return await query.answer("You are not a group administrator. Only a current admin can verify this request.", show_alert=True)
+    if not permitted:
+        label = _ADMIN_RIGHT_LABELS.get(required_right, required_right)
+        return await query.answer(f"Missing permission: {label}.", show_alert=True)
+
+    _pending_admin_checks(context).pop(token, None)
+    await query.answer("Admin verified. Running command…")
+    original_message = pending["message"]
+    chat = pending["chat"]
+    handler = pending["handler"]
+    args = list(pending["args"])
+    label = _ADMIN_RIGHT_LABELS.get(required_right, required_right)
+    try:
+        await query.edit_message_text(
+            f"✅ Verified {clicker.full_name} as a group administrator. Permission confirmed: {label}. Executing the requested command…"
+        )
+        # Run the protected command using the actual clicker's identity while
+        # preserving the original command message/reply target and arguments.
+        verified_update = SimpleNamespace(
+            effective_user=clicker,
+            effective_chat=chat,
+            effective_message=original_message,
+        )
+        verified_context = SimpleNamespace(
+            bot=context.bot,
+            args=args,
+            bot_data=context.bot_data,
+            user_data=context.user_data,
+            chat_data=context.chat_data,
+            application=context.application,
+            job_queue=context.job_queue,
+        )
+        await handler(verified_update, verified_context)
+    except Exception:
+        log.exception("Verified anonymous-admin command failed | chat=%s | user=%s", chat_id, clicker.id)
+        try:
+            await context.bot.send_message(chat_id, "❌ Verification succeeded, but the command could not be completed. Check the bot logs.")
+        except TelegramError:
+            pass
+
+
+def admin_right_only(required_right: str):
+    """Require a current Telegram admin with the permission for this action.
+
+    Anonymous-admin messages use a Rose-style one-time verification button:
+    the real person who clicks is looked up with getChatMember, and the
+    original command is run only if that person currently has the required
+    right. The button itself never grants or caches privileges.
+    """
+    allowed = set(_ADMIN_RIGHT_LABELS)
     if required_right not in allowed:
         raise ValueError(f"Unsupported administrator right: {required_right}")
 
@@ -221,21 +324,65 @@ def admin_right_only(required_right: str):
             user = update.effective_user
             chat = update.effective_chat
             message = update.effective_message
-            if not user or not chat or chat.type == "private" or is_anonymous_admin(update):
+            if not user or not chat or chat.type == "private":
                 if message:
-                    await message.reply_text("🚫 This action requires a named group administrator with the appropriate Telegram permission.")
+                    await message.reply_text("🚫 This command requires a group administrator.")
                 return
+
+            if is_anonymous_admin(update):
+                token = secrets.token_urlsafe(9)
+                pending_checks = _pending_admin_checks(context)
+                now = time.monotonic()
+                for old_token, old_check in list(pending_checks.items()):
+                    if now - old_check.get("created_at", 0) > _ADMIN_VERIFY_TTL:
+                        pending_checks.pop(old_token, None)
+                command = (message.text or message.caption or "the requested command").splitlines()[0][:180]
+                pending_checks[token] = {
+                    "created_at": time.monotonic(),
+                    "chat_id": int(chat.id),
+                    "chat": chat,
+                    "message": message,
+                    "handler": func,
+                    "args": list(context.args or []),
+                    "required_right": required_right,
+                }
+                keyboard = InlineKeyboardMarkup([[
+                    InlineKeyboardButton("🔎 Verify admin & run", callback_data=f"poppyadmin:{token}")
+                ]])
+                sent = await message.reply_text(
+                    "🛡 <b>Administrator verification required</b>\n\n"
+                    "Telegram hides the account behind this anonymous admin message. "
+                    "A group administrator must press the button below. POPPY will "
+                    "check that person's current status and required permission, "
+                    "then run this command only if the check succeeds.\n\n"
+                    f"<code>{html.escape(command)}</code>\n"
+                    f"Required permission: <b>{_ADMIN_RIGHT_LABELS[required_right]}</b>",
+                    parse_mode="HTML",
+                    reply_markup=keyboard,
+                )
+                pending_checks[token]["prompt_chat_id"] = int(sent.chat_id)
+                pending_checks[token]["prompt_message_id"] = int(sent.message_id)
+                return
+
             try:
                 member = await context.bot.get_chat_member(chat.id, user.id)
                 permitted = member.status == "creator" or (
                     member.status == "administrator" and bool(getattr(member, required_right, False))
                 )
-            except TelegramError:
+            except TelegramError as exc:
+                log.warning("Telegram admin-right lookup failed | user=%s | chat=%s | error=%s", user.id, chat.id, type(exc).__name__)
                 permitted = False
             if not permitted:
-                if message:
-                    await message.reply_text(f"🚫 Missing Telegram permission: {required_right}.")
+                label = _ADMIN_RIGHT_LABELS[required_right]
+                await message.reply_text(
+                    f"🚫 <b>Permission required: {label}</b>\n\n"
+                    "Your current Telegram administrator rights do not allow this action. "
+                    "Ask the group owner to grant the permission, then retry. "
+                    "Use /admincache after changing admin rights if the result looks outdated.",
+                    parse_mode="HTML",
+                )
                 return
             return await func(update, context)
         return wrapper
     return decorator
+

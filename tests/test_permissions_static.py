@@ -247,3 +247,24 @@ def test_ping_command_is_registered_and_documented():
     main = _read("src/__main__.py")
     assert "record_error(" in main
     assert '"ping",' in main, "/ping must be exposed in the Telegram command menu"
+
+
+def test_anonymous_admin_permission_button_rechecks_real_clicker_and_executes_once():
+    decorators = _read("src/utils/decorators.py")
+    protection = _read("src/modules/protection.py")
+    assert 'InlineKeyboardButton("🔎 Verify admin & run"' in decorators
+    assert 'get_chat_member(chat_id, clicker.id)' in decorators
+    assert 'clicked_message.message_id != pending.get("prompt_message_id")' in decorators
+    assert 'clicked_message.chat_id != pending.get("prompt_chat_id")' in decorators
+    assert 'member.status == "administrator"' in decorators
+    assert 'getattr(member, required_right, False)' in decorators
+    assert '_pending_admin_checks(context).pop(token, None)' in decorators
+    assert 'await handler(verified_update, verified_context)' in decorators
+    assert 'CallbackQueryHandler(admin_verify_callback, pattern=r"^poppyadmin:")' in protection
+
+
+def test_admin_permission_failures_explain_the_specific_telegram_right():
+    decorators = _read("src/utils/decorators.py")
+    assert 'Permission required: {label}' in decorators
+    assert 'Ask the group owner to grant the permission' in decorators
+    assert 'The button itself never grants or caches privileges' in decorators
