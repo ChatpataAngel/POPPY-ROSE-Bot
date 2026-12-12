@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 from config import BOT_NAME, SUPPORT_USERNAME, GROUP_1, GROUP_2
 
-from src.utils.decorators import admin_only, owner_only, is_anonymous_admin
+from src.utils.decorators import admin_only, admin_right_only, owner_only, is_anonymous_admin
 from src.utils.broadcast import copy_to_active_groups
 from src.database.db_core import (
     add_owner,
@@ -64,6 +64,7 @@ def reply_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ============================================================
 
 @admin_only
+@admin_right_only("can_promote_members")
 async def promote(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     chat = update.effective_chat
@@ -77,18 +78,26 @@ async def promote(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
     try:
+        # Grant only explicitly requested rights. Default promotion is limited
+        # to message deletion; Telegram also enforces the actor's own rights.
+        rights = {
+            "delete": "can_delete_messages",
+            "restrict": "can_restrict_members",
+            "invite": "can_invite_users",
+            "pin": "can_pin_messages",
+            "changeinfo": "can_change_info",
+            "managevideo": "can_manage_video_chats",
+        }
+        rights_args = context.args[1:] if context.args and context.args[0].lstrip("-").isdigit() else context.args
+        requested = [arg.lower() for arg in rights_args] or ["delete"]
+        if any(arg not in rights for arg in requested):
+            return await message.reply_text("Use `/promote [delete restrict invite pin changeinfo managevideo]`.")
+        actor = await context.bot.get_chat_member(chat.id, update.effective_user.id)
+        granted = {right: (right in {rights[x] for x in requested} and (actor.status == "creator" or bool(getattr(actor, right, False)))) for right in rights.values()}
+        if any(rights[x] not in granted or not granted[rights[x]] for x in requested):
+            return await message.reply_text("❌ You cannot grant permissions you do not have.")
         await context.bot.promote_chat_member(
-            chat_id=chat.id,
-            user_id=user.id,
-            can_manage_chat=True,
-            can_delete_messages=True,
-            can_manage_video_chats=True,
-            can_restrict_members=True,
-            can_change_info=True,
-            can_invite_users=True,
-            can_pin_messages=True,
-            can_post_messages=True,
-            can_edit_messages=True,
+            chat_id=chat.id, user_id=user.id, **granted,
         )
         await message.reply_text(
             f"👑 Promoted: {getattr(user, 'first_name', user.id)}"
@@ -102,6 +111,7 @@ async def promote(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ============================================================
 
 @admin_only
+@admin_right_only("can_promote_members")
 async def demote(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     chat = update.effective_chat
@@ -138,6 +148,7 @@ async def demote(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ============================================================
 
 @admin_only
+@admin_right_only("can_pin_messages")
 async def pin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     chat = update.effective_chat
@@ -148,17 +159,19 @@ async def pin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await message.reply_text("📌 Reply to a message.")
 
     try:
+        loud = bool(context.args and context.args[0].lower() == "loud")
         await context.bot.pin_chat_message(
             chat_id=chat.id,
             message_id=message.reply_to_message.message_id,
-            disable_notification=True,
+            disable_notification=not loud,
         )
-        await message.reply_text("📌 Message pinned.")
+        await message.reply_text("📣 Message pinned with notification." if loud else "📌 Message pinned.")
     except TelegramError as exc:
         await message.reply_text(f"❌ {exc}")
 
 
 @admin_only
+@admin_right_only("can_pin_messages")
 async def unpin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     chat = update.effective_chat
@@ -176,6 +189,29 @@ async def unpin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("📌 Unpinned.")
     except TelegramError as exc:
         await message.reply_text(f"❌ {exc}")
+
+
+@admin_only
+@admin_right_only("can_pin_messages")
+async def permapin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    chat = update.effective_chat
+    if not message or not chat:
+        return
+    from src.database.db_core import get_group_setting, save_group_setting
+    if context.args and context.args[0].lower() in {"off", "disable"}:
+        await save_group_setting(chat.id, "permapin_message_id", None)
+        return await message.reply_text("✅ Permapin disabled.")
+    target = message.reply_to_message or (await context.bot.get_chat(chat.id)).pinned_message
+    if not target:
+        return await message.reply_text("Reply to a message or pin a message first, then use `/permapin`.")
+    await save_group_setting(chat.id, "permapin_message_id", int(target.message_id))
+    try:
+        await context.bot.pin_chat_message(chat.id, target.message_id, disable_notification=True)
+    except TelegramError as exc:
+        await message.reply_text(f"❌ Could not set perm pin: {type(exc).__name__}.")
+        return
+    await message.reply_text("📌 Permapin enabled. If another message is pinned, POPPY will restore this configured pin.")
 
 
 # ============================================================
@@ -567,6 +603,7 @@ async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ============================================================
 
 @admin_only
+@admin_right_only("can_delete_messages")
 async def delete_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if not message:
@@ -593,6 +630,7 @@ management_handlers = [
     CommandHandler("demote", demote),
     CommandHandler("pin", pin),
     CommandHandler("unpin", unpin),
+    CommandHandler("permapin", permapin),
     CommandHandler("info", info),
     CommandHandler("god", god),
     CommandHandler("ownerhelp", ownerhelp),

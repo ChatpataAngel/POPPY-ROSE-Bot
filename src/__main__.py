@@ -14,6 +14,7 @@ configure_logging()
 from telegram import (
     Update,
     BotCommandScopeAllChatAdministrators,
+    BotCommandScopeAllGroupChats,
     BotCommandScopeAllPrivateChats,
     BotCommandScopeChat,
 )
@@ -75,6 +76,13 @@ from src.modules.notes import (
 
 from src.modules.ui_menu import (
     ui_handlers,
+)
+
+from src.modules.protection import (
+    protection_command_handlers,
+    protection_message_handlers,
+    protection_member_handlers,
+    protection_callback_handlers,
 )
 
 from src.utils.status import (
@@ -264,6 +272,18 @@ async def post_init(app):
             "ping",
             "Measure latency and errors",
         ),
+        ("maingc", "Set your relay source group"),
+        ("dumpgc", "Set your relay destination group"),
+        ("forwarder", "Control your authorized group relay"),
+    ]
+
+    group_commands = [
+        ("help", "Show group commands"),
+        ("report", "Report a replied-to message"),
+        ("rules", "Show group rules"),
+        ("get", "Retrieve a saved group note"),
+        ("getprivate", "Send a saved note privately"),
+        ("id", "Show user and group IDs"),
     ]
 
     admin_commands = [
@@ -403,6 +423,29 @@ async def post_init(app):
             "ping",
             "Measure latency and errors",
         ),
+        ("locktypes", "Show supported message locks"),
+        ("setflood", "Configure anti-flood protection"),
+        ("antiraid", "Toggle anti-raid monitoring"),
+        ("captcha", "Toggle join verification"),
+        ("antiscam", "Toggle suspicious-link filtering"),
+        ("blocklist", "Manage banned terms"),
+        ("filter", "Create an automatic reply"),
+        ("approve", "Approve a trusted member"),
+        ("setlog", "Set moderation log destination"),
+        ("groupstats", "Show group activity statistics"),
+        ("protection", "Show protection help"),
+        ("antibot", "Filter messages from non-admin bots"),
+        ("antichannel", "Filter channel-sent messages"),
+        ("antiservice", "Remove service messages"),
+        ("admincache", "Refresh the admin list"),
+        ("resetcaptcha", "Clear a member's verification hold"),
+        ("relaynotice", "Enable or disable relay notice"),
+        ("newfed", "Create an opt-in federation"),
+        ("joinfed", "Join a federation"),
+        ("leavefed", "Leave a federation"),
+        ("fedban", "Ban across joined federation groups"),
+        ("fedunban", "Unban across joined federation groups"),
+        ("permapin", "Protect a configured pinned message"),
     ]
 
     owner_commands = [
@@ -454,11 +497,43 @@ async def post_init(app):
             "setbotdescription",
             "Change bot description",
         ),
+        ("protection", "Apply a protection preset"),
+        ("setflood", "Configure anti-flood"),
+        ("antiraid", "Configure anti-raid"),
+        ("captcha", "Configure join verification"),
+        ("antiscam", "Configure suspicious-link filtering"),
+        ("antibot", "Configure bot-account filtering"),
+        ("antichannel", "Configure channel-message filtering"),
+        ("antiservice", "Configure service-message cleanup"),
+        ("blocklist", "Manage blocked words and phrases"),
+        ("blockaction", "Set blocklist moderation action"),
+        ("filter", "Create an automatic reply filter"),
+        ("stop", "Remove an automatic reply filter"),
+        ("approve", "Approve a trusted member"),
+        ("unapprove", "Remove member approval"),
+        ("setlog", "Set the moderation log chat"),
+        ("unsetlog", "Remove the moderation log chat"),
+        ("locktypes", "List supported lock types"),
+        ("groupstats", "Show group activity statistics"),
+        ("newfed", "Create a moderation federation"),
+        ("joinfed", "Join a moderation federation"),
+        ("leavefed", "Leave a moderation federation"),
+        ("fedban", "Ban a user across your federation"),
+        ("fedunban", "Remove a federation ban"),
+        ("resetcaptcha", "Reset a member's verification"),
+        ("admincache", "Refresh the Telegram admin list"),
+        ("relaynotice", "Enable or disable relay notice"),
+        ("permapin", "Configure a persistent pin"),
     ]
 
     await app.bot.set_my_commands(
         public_private_commands,
         scope=BotCommandScopeAllPrivateChats(),
+    )
+
+    await app.bot.set_my_commands(
+        group_commands,
+        scope=BotCommandScopeAllGroupChats(),
     )
 
     await app.bot.set_my_commands(
@@ -516,6 +591,8 @@ GROUP_GREETING_CAPTURE = 1
 GROUP_LOCK_FILTER = 2
 GROUP_MEMBER_EVENTS = 3
 GROUP_BOT_STATUS_EVENTS = 4
+GROUP_PROTECTION_MESSAGES = 5
+GROUP_PROTECTION_MEMBERS = 6
 
 
 def register_handlers(app):
@@ -542,6 +619,9 @@ def register_handlers(app):
     app.add_handlers(
         ui_handlers,
     )
+
+    app.add_handlers(protection_command_handlers)
+    app.add_handlers(protection_callback_handlers)
 
     app.add_handlers(
         mod_handlers,
@@ -582,6 +662,16 @@ def register_handlers(app):
     app.add_handlers(
         bot_membership_handlers,
         group=GROUP_BOT_STATUS_EVENTS,
+    )
+
+    app.add_handlers(
+        protection_message_handlers,
+        group=GROUP_PROTECTION_MESSAGES,
+    )
+
+    app.add_handlers(
+        protection_member_handlers,
+        group=GROUP_PROTECTION_MEMBERS,
     )
 
     app.add_error_handler(

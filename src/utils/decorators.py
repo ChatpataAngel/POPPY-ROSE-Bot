@@ -198,3 +198,44 @@ def admin_only(func):
             )
 
     return wrapper
+
+
+def admin_right_only(required_right: str):
+    """Require a real Telegram admin with one specific permission bit.
+
+    Unlike admin_only, this checks the permission needed by the Telegram API
+    operation. Anonymous admin messages cannot prove a particular right and
+    are therefore denied for sensitive operations.
+    """
+    allowed = {
+        "can_promote_members", "can_restrict_members", "can_delete_messages",
+        "can_pin_messages", "can_invite_users", "can_change_info",
+        "can_manage_chat", "can_manage_video_chats",
+    }
+    if required_right not in allowed:
+        raise ValueError(f"Unsupported administrator right: {required_right}")
+
+    def decorator(func):
+        @wraps(func)
+        async def wrapper(update: Update, context: ContextTypes.DEFAULT_TYPE):
+            user = update.effective_user
+            chat = update.effective_chat
+            message = update.effective_message
+            if not user or not chat or chat.type == "private" or is_anonymous_admin(update):
+                if message:
+                    await message.reply_text("🚫 This action requires a named group administrator with the appropriate Telegram permission.")
+                return
+            try:
+                member = await context.bot.get_chat_member(chat.id, user.id)
+                permitted = member.status == "creator" or (
+                    member.status == "administrator" and bool(getattr(member, required_right, False))
+                )
+            except TelegramError:
+                permitted = False
+            if not permitted:
+                if message:
+                    await message.reply_text(f"🚫 Missing Telegram permission: {required_right}.")
+                return
+            return await func(update, context)
+        return wrapper
+    return decorator

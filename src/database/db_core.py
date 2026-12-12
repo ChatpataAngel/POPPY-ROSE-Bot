@@ -10,8 +10,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ReturnDocument
+from pymongo import AsyncMongoClient, ReturnDocument
 
 from config import DB_NAME, MONGO_DB_URI, OWNER_ID, validate_config
 
@@ -22,7 +21,7 @@ log = logging.getLogger("poppy_rose.database")
 # MONGO_DB_URI surfaces as a confusing pymongo traceback on first query.
 validate_config()
 
-client = AsyncIOMotorClient(
+client = AsyncMongoClient(
     MONGO_DB_URI,
     serverSelectionTimeoutMS=10_000,
     connectTimeoutMS=10_000,
@@ -80,7 +79,7 @@ async def ping_db() -> bool:
 
 
 async def close_db() -> None:
-    client.close()
+    await client.close()
 
 
 # --------------------------- OWNER SYSTEM ---------------------------

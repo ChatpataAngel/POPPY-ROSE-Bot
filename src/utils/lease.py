@@ -60,6 +60,7 @@ _state: dict = {
     "expires_at": None,
     "last_attempt": None,
     "last_error": "",
+    "withdrawn": False,
 }
 
 # True once shutdown begins so late failures are not recorded as errors.
@@ -113,6 +114,11 @@ async def try_acquire() -> bool:
     """
     now = datetime.now(timezone.utc)
     _state["last_attempt"] = now.isoformat()
+    if _state.get("withdrawn"):
+        _state["is_leader"] = False
+        _state["expires_at"] = None
+        _state["since"] = None
+        return False
     await _ensure_doc()
 
     doc = await _leases.find_one_and_update(
@@ -156,6 +162,15 @@ async def try_acquire() -> bool:
     return mine
 
 
+def request_withdrawal() -> None:
+    """Prevent this process from reclaiming a lease released via dashboard."""
+    _state["withdrawn"] = True
+    _state["is_leader"] = False
+    _state["polling"] = False
+    _state["since"] = None
+    _state["expires_at"] = None
+
+
 async def release() -> None:
     """Expire our own lease on shutdown so a standby takes over immediately."""
     if not _state["is_leader"]:
@@ -164,7 +179,7 @@ async def release() -> None:
     try:
         result = await _leases.update_one(
             {"_id": LEASE_ID, "holder": INSTANCE_ID},
-            {"$set": {"expires_at": now, "released_at": now}},
+            {"$set": {"holder": "", "expires_at": now, "released_at": now}},
         )
         if result.matched_count:
             log.info("Instance %s released the poller lease on shutdown", INSTANCE_ID)

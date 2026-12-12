@@ -214,3 +214,50 @@ The repository's test suite includes static AST checks, handler-registration che
   <br />
   <sub>POPPY ROSE · Telegram Group Management</sub>
 </div>
+
+
+## POPPY ROSE V2 — group protection commands
+
+The V2 protection modules are opt-in per group. Add the bot as an administrator
+and grant only the permissions needed for enabled features (delete messages,
+restrict members, invite users, and pin messages). Balanced protection requires the bot to be able to delete messages and restrict members.
+
+### Protection
+
+- `/protection balanced` — enable the Balanced defaults (6 messages / 8 seconds, anti-raid monitoring, CAPTCHA, conservative URL heuristics). `/protection off` disables those automatic modules.
+- `/setflood 6 8` or `/setflood off` — customize message-rate moderation.
+- `/antiraid on|off` — detects join bursts and applies CAPTCHA to new members.
+- `/captcha on|off` — math-button verification; unverified messages are deleted. CAPTCHA answers are stored in MongoDB so a leader change does not automatically clear pending verification.
+- `/antibot on|off` — removes messages posted by non-admin bot accounts.
+- `/antiscam on|off` — conservative checks for URL shorteners, punycode hosts and IP-address links. This is a heuristic, not a guarantee that all scams are detected.
+- `/blocklist add phrase`, `/blocklist remove phrase`, `/blocklist` — text/phrase filter; exact usernames can be added as `@username`, file extensions as `file:.exe`, and custom emoji IDs as `emoji:ID`.
+- `/blockaction delete|warn|mute|kick|ban` — choose the blocklist response; use punitive actions cautiously.
+- `/locktypes`, `/lock TYPE`, `/unlock TYPE` — message-type restrictions.
+- `/antichannel on|off`, `/antiservice on|off` — channel-sent and service-message cleanup.
+- `/approve` or `/unapprove` — reply to a member to manage exemptions.
+
+### Admin tools and community
+
+- `/setlog CHAT_ID` and `/unsetlog` — moderation log destination.
+- `/report reason` — reply to a message to report it.
+- `/filter trigger reply text` and `/stop trigger` — custom auto-replies.
+- `/groupstats` — message, join and deletion counters.
+- `/admincache` — fetches the current Telegram admin list.
+- `/save name text` or reply to a message with `/save name`; `/get name`, `/getprivate name`, `/delnote name`.
+- `/pin loud` — loud pin; `/permapin` to protect a replied-to/current pinned message; `/permapin off` disables it.
+- `/newfed name`, `/joinfed ID`, `/leavefed ID`, `/fedban ID USER_ID`, `/fedunban ID USER_ID` — opt-in cross-group moderation. Every group joins a federation explicitly.
+
+### Authorized message relay
+
+Configure `/maingc GROUP_ID` and `/dumpgc GROUP_ID` in a private chat with the bot.
+Group administrators must run `/relaynotice on` in BOTH endpoint groups; this
+posts a notice that messages may be copied to the configured destination. The
+operator must be an administrator in both groups. Then use `/forwarder on`,
+`/forwarder off`, or `/forwarder status` in private chat. The relay copies new
+messages only; it does not silently export history. Disable the notice in either
+group to stop forwarding. Protected content cannot be copied by Telegram.
+
+### Driver update
+
+The database layer uses PyMongo's asynchronous client (`AsyncMongoClient`);
+Motor is no longer required. The application now uses PyMongo `AsyncMongoClient` as recommended by MongoDB. Install dependencies with `pip install -r requirements.txt`.

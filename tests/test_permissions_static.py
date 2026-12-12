@@ -152,7 +152,7 @@ def test_broadcast_operations_are_rate_limited():
 
 def test_db_validates_config_before_creating_client():
     db = _read("src/database/db_core.py")
-    assert db.index("validate_config()") < db.index("AsyncIOMotorClient(")
+    assert db.index("validate_config()") < db.index("AsyncMongoClient(")
 
 
 def test_runtime_handler_groups():

@@ -8,13 +8,15 @@ from telegram.error import RetryAfter, TelegramError
 from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
 
 from src.database.db_core import get_group_setting, save_group_setting
-from src.utils.decorators import admin_only, is_anonymous_admin, is_global_owner
+from src.utils.decorators import admin_only, admin_right_only, is_anonymous_admin, is_global_owner
+from src.modules.protection import _increment_stat, _log_action, _is_approved
 from src.utils.flood import retry_after_seconds
 
-LOCKS = frozenset({"all", "url", "forward", "emojis", "sticker", "photo", "video", "document", "audio", "voice"})
+LOCKS = frozenset({"all", "url", "forward", "emojis", "sticker", "photo", "video", "document", "audio", "voice", "animation", "contact", "location", "poll", "video_note", "channel", "service"})
 
 
 @admin_only
+@admin_right_only("can_delete_messages")
 async def purge(update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     chat = update.effective_chat
@@ -106,36 +108,34 @@ async def filter_locked(update, context):
     if not any(bool(v) for v in locks.values()):
         return
 
-    # Never apply content locks to a real admin or anonymous admin.
-    if await _message_is_privileged(update, context):
+    # Never apply content locks to a real admin, anonymous admin or approved member.
+    if await _message_is_privileged(update, context) or await _is_approved(chat.id, user.id):
         return
 
-    delete = False
-    if locks.get("all"):
-        delete = True
-    elif locks.get("forward") and msg.forward_origin:
-        delete = True
-    elif locks.get("sticker") and msg.sticker:
-        delete = True
-    elif locks.get("photo") and msg.photo:
-        delete = True
-    elif locks.get("video") and (msg.video or msg.video_note):
-        delete = True
-    elif locks.get("document") and msg.document:
-        delete = True
-    elif locks.get("audio") and msg.audio:
-        delete = True
-    elif locks.get("voice") and msg.voice:
-        delete = True
-    elif locks.get("url"):
-        entities = (msg.entities or []) + (msg.caption_entities or [])
-        delete = any(e.type in {"url", "text_link"} for e in entities)
-    elif locks.get("emojis") and msg.text:
-        delete = bool(re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", msg.text))
+    delete = bool(locks.get("all"))
+    entities = (msg.entities or []) + (msg.caption_entities or [])
+    delete = delete or bool(locks.get("forward") and msg.forward_origin)
+    delete = delete or bool(locks.get("sticker") and msg.sticker)
+    delete = delete or bool(locks.get("photo") and msg.photo)
+    delete = delete or bool(locks.get("video") and msg.video)
+    delete = delete or bool(locks.get("video_note") and msg.video_note)
+    delete = delete or bool(locks.get("document") and msg.document)
+    delete = delete or bool(locks.get("audio") and msg.audio)
+    delete = delete or bool(locks.get("voice") and msg.voice)
+    delete = delete or bool(locks.get("animation") and msg.animation)
+    delete = delete or bool(locks.get("contact") and msg.contact)
+    delete = delete or bool(locks.get("location") and (msg.location or msg.venue))
+    delete = delete or bool(locks.get("poll") and msg.poll)
+    delete = delete or bool(locks.get("channel") and msg.sender_chat)
+    delete = delete or bool(locks.get("service") and (msg.new_chat_members or msg.left_chat_member or msg.pinned_message))
+    delete = delete or bool(locks.get("url") and any(e.type in {"url", "text_link"} for e in entities))
+    delete = delete or bool(locks.get("emojis") and msg.text and re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", msg.text))
 
     if delete:
         try:
             await msg.delete()
+            await _increment_stat(chat.id, "deleted")
+            await _log_action(context, chat.id, f"Locked message type removed from user {user.id}.")
         except TelegramError:
             pass
 

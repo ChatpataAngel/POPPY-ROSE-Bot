@@ -12,7 +12,7 @@ four Render URLs and merges the results):
 
 Flask routes run on Waitress worker threads, NOT on the bot's asyncio loop,
 so privileged endpoints use a small thread-safe synchronous pymongo client
-instead of the shared motor client (which is bound to the main loop).
+instead of the shared asynchronous database client (which is bound to the bot event loop).
 """
 from __future__ import annotations
 
@@ -62,8 +62,10 @@ def _do_release() -> dict:
     now = datetime.now(timezone.utc)
     result = _mongo()[config.DB_NAME][lease.LEASE_COLLECTION].update_one(
         {"_id": lease.LEASE_ID, "holder": config.INSTANCE_ID},
-        {"$set": {"expires_at": now, "released_at": now}},
+        {"$set": {"holder": "", "expires_at": now, "released_at": now}},
     )
+    if result.matched_count:
+        lease.request_withdrawal()
     return {"released": result.matched_count > 0, "instance_id": config.INSTANCE_ID}
 
 
