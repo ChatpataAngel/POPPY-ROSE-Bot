@@ -55,3 +55,15 @@ def test_relay_respects_content_locks_and_moderation_order():
     assert "if _matches_group_locks(msg, locks):" in src
     assert "# Relay only after automatic moderation has had a chance to reject content." in src
     assert 'key.startswith(group_prefix)' in src
+
+
+def test_help_command_uses_safe_html_and_escapes_dynamic_config():
+    ui = read("src/modules/ui_menu.py")
+    help_src = ui.split("async def help_cmd(", 1)[1].split("\ndef _grade", 1)[0]
+    assert 'parse_mode="HTML"' in help_src
+    assert 'html.escape(BOT_NAME)' in help_src
+    assert 'html.escape(SUPPORT_USERNAME)' in help_src
+    assert 'html.escape(GROUP_1)' in help_src
+    assert 'html.escape(GROUP_2)' in help_src
+    assert "GROUP_ID" in help_src and "USER_ID" in help_src
+    assert "<b>Authorized Relay</b>" in help_src

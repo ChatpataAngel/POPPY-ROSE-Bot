@@ -1,5 +1,6 @@
 """POPPY ROSE user interface and command help."""
 
+import html
 import time
 from datetime import datetime, timezone
 
@@ -156,14 +157,14 @@ async def help_cmd(
     context: ContextTypes.DEFAULT_TYPE,
 ):
     text = (
-        f"🌹 *{BOT_NAME} — COMMAND CENTER* 🌹\n\n"
+        f"🌹 <b>{html.escape(BOT_NAME)} — COMMAND CENTER</b> 🌹\n\n"
 
-        "🌸 *Getting Started*\n"
+        "🌸 <b>Getting Started</b>\n"
         "/start — Open the control panel\n"
         "/help — Show this command center\n"
         "/language — Change language\n\n"
 
-        "🛡️ *Moderation*\n"
+        "🛡️ <b>Moderation</b>\n"
         "/ban — Ban a user\n"
         "/forceban — Ban a user\n"
         "/unban — Unban a user\n"
@@ -171,14 +172,14 @@ async def help_cmd(
         "/mute — Mute a user\n"
         "/unmute — Unmute a user\n\n"
 
-        "⚠️ *Warnings*\n"
+        "⚠️ <b>Warnings</b>\n"
         "/warn — Add a warning\n"
         "/warnings — Show warnings\n"
         "/warns — Show warnings\n"
         "/unwarn — Clear warnings\n"
         "/clearwarns — Clear warnings\n\n"
 
-        "🔒 *Protection & Locks*\n"
+        "🔒 <b>Protection & Locks</b>\n"
         "/lock — Lock a content type\n"
         "/unlock — Unlock a content type\n"
         "/purge — Purge messages\n"
@@ -199,17 +200,17 @@ async def help_cmd(
         "/setlog CHAT_ID — Set moderation log chat\n"
         "/groupstats — Group activity counters\n\n"
 
-        "🌹 *Welcome & Goodbye*\n"
+        "🌹 <b>Welcome & Goodbye</b>\n"
         "/setwelcome — Configure welcome message\n"
         "/welcomecheck — Diagnose welcome setup\n"
         "/setgoodbye — Configure goodbye message\n"
         "/setwelcome off — Disable welcome\n"
         "/setgoodbye off — Disable goodbye\n\n"
 
-        "👑 *Group Management*\n"
+        "👑 <b>Group Management</b>\n"
         "/promote — Promote a member\n"
         "/demote — Demote an administrator\n"
-        "/pin — Pin a message (`loud` to notify)\n"
+        "/pin — Pin a message (<code>loud</code> to notify)\n"
         "/unpin — Unpin a message\n"
         "/permapin — Protect the configured pin\n"
         "/admincache — Refresh admin list\n"
@@ -218,24 +219,24 @@ async def help_cmd(
         "/setrules — Set group rules\n"
         "/rules — Show group rules\n\n"
 
-        "📝 *Notes*\n"
+        "📝 <b>Notes</b>\n"
         "/save — Save a note\n"
         "/get — Get a note\n"
         "/getprivate — Send a note privately\n"
         "/delnote — Delete a note\n\n"
 
-        "🌐 *Federations*\n"
+        "🌐 <b>Federations</b>\n"
         "/newfed name — Create a federation\n"
         "/joinfed ID — Join a federation\n"
         "/leavefed ID — Leave a federation\n"
         "/fedban ID USER_ID — Shared ban\n"
         "/fedunban ID USER_ID — Shared unban\n\n"
 
-        "📢 *Broadcasting*\n"
+        "📢 <b>Broadcasting</b>\n"
         "/broadcast — Owner broadcast\n"
         "/announce — Owner announcement\n\n"
 
-        "👑 *Owner Commands*\n"
+        "👑 <b>Owner Commands</b>\n"
         "/god — Owner status\n"
         "/ownerhelp — Owner command help\n"
         "/owners — List owners\n"
@@ -247,31 +248,31 @@ async def help_cmd(
         "/setbotname — Change bot name\n"
         "/setbotdescription — Change bot description\n\n"
 
-        "🆔 *Utilities*\n"
+        "🆔 <b>Utilities</b>\n"
         "/id — Your Telegram ID\n"
         "/myid — Your Telegram ID\n"
         "/chatid — Current chat ID\n"
         "/ping — Measure latency & errors\n\n"
 
-        "🔁 *Authorized Relay*\n"
+        "🔁 <b>Authorized Relay</b>\n"
         "/maingc GROUP_ID — Set source (private)\n"
         "/dumpgc GROUP_ID — Set destination (private)\n"
         "/relaynotice on — Visible group notice\n"
         "/forwarder on|off|status — Relay control (private)\n\n"
 
-        "🔐 *Admin Access*\n"
+        "🔐 <b>Admin Access</b>\n"
         "Group administrators can use group-admin "
         "commands, including anonymous administrators.\n"
         "Global-owner commands require recognized "
         "global-owner authorization.\n\n"
 
-        f"👨‍💻 @{SUPPORT_USERNAME}\n"
-        f"🌸 @{GROUP_1} • @{GROUP_2}"
+        f"👨‍💻 @{html.escape(SUPPORT_USERNAME)}\n"
+        f"🌸 @{html.escape(GROUP_1)} • @{html.escape(GROUP_2)}"
     )
 
     await update.effective_message.reply_text(
         text,
-        parse_mode="Markdown",
+        parse_mode="HTML",
         disable_web_page_preview=True,
     )
 
